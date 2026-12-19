@@ -1,0 +1,47 @@
+{
+  "name": "etsy-seller",
+  "displayName": "Etsy Seller for Grok Bot",
+  "version": "1.0.0",
+  "description": "Connect Grok Bot to your Etsy shop via the official Open API v3 (OAuth 2.0 PKCE, draft listings, photo & digital file uploads, inventory, orders, and guarded publish/tracking).",
+  "author": {
+    "name": "Rob Brockschmidt"
+  },
+  "license": "MIT",
+  "keywords": [
+    "etsy",
+    "etsy-seller",
+    "grok-bot",
+    "cursor",
+    "mcp"
+  ],
+  "variables": {
+    "type": "object",
+    "properties": {
+      "ETSY_API_KEY": {
+        "type": "string",
+        "title": "Etsy API Key (keystring)",
+        "description": "Your Etsy App API Key keystring (also used as OAuth client_id) from etsy.com/developers/your-apps."
+      },
+      "ETSY_SHARED_SECRET": {
+        "type": "string",
+        "title": "Etsy Shared Secret",
+        "description": "Your Etsy App shared secret, sent with keystring in the x-api-key header. Never commit this value."
+      },
+      "ETSY_REDIRECT_URI": {
+        "type": "string",
+        "title": "Etsy OAuth Redirect URI",
+        "description": "Exact https:// callback URL registered on your Etsy App (Etsy rejects http:// and IP addresses)."
+      },
+      "ETSY_SHOP_ID": {
+        "type": "string",
+        "title": "Default Etsy Shop ID",
+        "description": "Optional numeric shop ID. If omitted, auto-discovered from GET /v3/application/users/me."
+      },
+      "ETSY_TOKEN_FILE": {
+        "type": "string",
+        "title": "OAuth token cache file path",
+        "description": "Mode-600 JSON file storing OAuth tokens. Defaults to ~/.config/etsy-seller-mcp/tokens.json."
+      }
+    }
+  }
+}

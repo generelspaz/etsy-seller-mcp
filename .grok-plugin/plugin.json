@@ -1,0 +1,17 @@
+{
+  "name": "etsy-seller",
+  "version": "1.0.0",
+  "description": "Connect Grok Bot to your Etsy shop via the official Open API v3 (OAuth 2.0 PKCE, draft listings, photo & digital file uploads, inventory, orders, and guarded publish/tracking).",
+  "author": {
+    "name": "Rob Brockschmidt"
+  },
+  "license": "MIT",
+  "keywords": [
+    "etsy",
+    "etsy-seller",
+    "grok-bot",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json"
+}

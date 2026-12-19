@@ -1,0 +1,19 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "etsy-seller": {
+      "type": "stdio",
+      "command": "bash",
+      "args": [
+        "./bin/launch-mcp.sh"
+      ],
+      "env": {
+        "ETSY_API_KEY": "${ETSY_API_KEY}",
+        "ETSY_SHARED_SECRET": "${ETSY_SHARED_SECRET}",
+        "ETSY_REDIRECT_URI": "${ETSY_REDIRECT_URI}",
+        "ETSY_SHOP_ID": "${ETSY_SHOP_ID}",
+        "ETSY_TOKEN_FILE": "${ETSY_TOKEN_FILE}"
+      }
+    }
+  }
+}

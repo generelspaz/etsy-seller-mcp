@@ -292,14 +292,21 @@ export function createOAuthManager(
         throw new Error(`Etsy OAuth authorization failed: ${desc}`);
       }
       code = parsed.searchParams.get("code")?.trim() || code;
-      returnedState = parsed.searchParams.get("state")?.trim() || returnedState;
+      // Use ?? (not ||) so an explicitly empty state= in the URL is not replaced by input.state.
+      returnedState = parsed.searchParams.get("state")?.trim() ?? returnedState;
     }
 
     if (!code) {
       throw new Error("Provide either 'redirectUrl' or 'code' from the Etsy OAuth callback.");
     }
 
-    if (returnedState && returnedState !== pendingAuth.state) {
+    if (!returnedState) {
+      throw new Error(
+        "OAuth state is missing or empty. etsy_auth_complete requires the state from the pending session: pass the full redirected URL (including ?code=...&state=...) as redirectUrl, or pass code together with state. Re-run etsy_auth_start if you no longer have the state.",
+      );
+    }
+
+    if (returnedState !== pendingAuth.state) {
       throw new Error(
         "OAuth state mismatch. Re-run etsy_auth_start and complete with the matching redirect URL.",
       );

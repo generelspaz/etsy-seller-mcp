@@ -19,9 +19,9 @@ It is packaged as a plugin for Grok Bot and other MCP hosts, and works with any 
 
 **Local secret isolation.** The Etsy keystring and shared secret come from environment variables or from `*_FILE` paths to credential files, and `bin/with-env.sh` can load them from a git-ignored `.env`. After startup the server deletes the key, the secret, and their file-path variables from its own environment (`src/process-env.ts`). OAuth tokens are written atomically (temp file plus rename) to a mode `600` file in a mode `700` directory, by default `~/.config/etsy-seller-mcp/tokens.json`. Tool errors return the Etsy error message and HTTP status, not request headers or tokens.
 
-**Single-flight rotating OAuth PKCE tokens.** Authorization uses OAuth 2.0 with PKCE (S256) and a random `state`. `etsy_auth_complete` rejects the callback when the returned `state` is present and does not match. Etsy issues a new refresh token on every refresh and invalidates the old one, so two concurrent refreshes with the same token can break the session. Refreshes run through a keyed async mutex (`src/mutex.ts`): a request whose access token expires within 60 seconds takes the lock, re-reads the token file in case another caller already refreshed, and only then calls the token endpoint. The rotated refresh token is persisted before the new access token is handed out.
+**Single-flight rotating OAuth PKCE tokens.** Authorization uses OAuth 2.0 with PKCE (S256) and a random `state`. `etsy_auth_complete` requires a `state` that is present, non-empty after trimming, and equal to the `state` from the pending `etsy_auth_start` session. A missing, empty, whitespace-only, or mismatched `state` is rejected before any token exchange, and the pending session stays open so a correct retry can still succeed. If a pasted `redirectUrl` contains an empty `state=` parameter, it is not replaced by a separately supplied `state`. Etsy issues a new refresh token on every refresh and invalidates the old one, so two concurrent refreshes with the same token can break the session. Refreshes run through a keyed async mutex (`src/mutex.ts`): a request whose access token expires within 60 seconds takes the lock, re-reads the token file in case another caller already refreshed, and only then calls the token endpoint. The rotated refresh token is persisted before the new access token is handed out.
 
-**Automated verification.** `npm test` runs 13 `node:test` cases that mock Etsy's HTTP endpoints, so they need no credentials and make no network calls. They cover PKCE state validation and secret non-leakage, the single-flight refresh under concurrent expired requests, the draft-state guards on draft edits and on both upload tools (including that refused uploads send nothing), the `confirm: true` checks, the publish image check, multipart uploads, taxonomy caching, token file permissions, and config loading. A live stdio smoke test launches the built server through `bin/launch-mcp.sh`, completes the MCP handshake, checks that all 27 tools are registered, and calls `etsy_auth_status`.
+**Automated verification.** `npm test` runs 15 `node:test` cases that mock Etsy's HTTP endpoints, so they need no credentials and make no network calls. They cover PKCE state validation (including rejection of missing, empty, and mismatched `state`), secret non-leakage, the single-flight refresh under concurrent expired requests, the draft-state guards on draft edits and on both upload tools (including that refused uploads send nothing), the `confirm: true` checks, the publish image check, multipart uploads, taxonomy caching, token file permissions, and config loading. A live stdio smoke test launches the built server through `bin/launch-mcp.sh`, completes the MCP handshake, checks that all 27 tools are registered, and calls `etsy_auth_status`.
 
 ## Architecture
 
@@ -66,7 +66,7 @@ All 27 tools are registered in [`src/mcp.ts`](src/mcp.ts).
 | --- | --- |
 | `etsy_auth_status` | Reports whether the API key, shared secret, redirect URI, and tokens are configured, plus token expiry, scopes, and shop ID. Never returns secrets or tokens. |
 | `etsy_auth_start` | Builds a PKCE (S256) authorization URL and state. Optional `redirectUri` and `scopes` overrides. |
-| `etsy_auth_complete` | Validates `state`, exchanges the authorization code (or a pasted `redirectUrl`) for tokens, looks up `user_id` and `shop_id`, and saves the tokens. |
+| `etsy_auth_complete` | Requires a present, non-empty `state` that matches the pending session, then exchanges the authorization code (or a pasted `redirectUrl`) for tokens, looks up `user_id` and `shop_id`, and saves the tokens. |
 
 ### Read-only (12)
 
@@ -194,7 +194,7 @@ npm run mcp         # run the server from source with tsx
 
 Run `npm run build` before `npm test`, because the smoke test launches the compiled server through `bin/launch-mcp.sh`.
 
-The tests mock Etsy's HTTP endpoints, so they need no credentials and make no network calls. They cover PKCE state validation, the single-flight refresh under concurrent requests, the draft-state guards on draft edits and uploads, the `confirm: true` checks, multipart uploads, taxonomy caching, token file permissions, and config loading. The smoke test starts the server, checks that all 27 tools are registered, and calls `etsy_auth_status`.
+The tests mock Etsy's HTTP endpoints, so they need no credentials and make no network calls. They cover PKCE state validation, including strict `state` checks in `etsy_auth_complete`, the single-flight refresh under concurrent requests, the draft-state guards on draft edits and uploads, the `confirm: true` checks, multipart uploads, taxonomy caching, token file permissions, and config loading. The smoke test starts the server, checks that all 27 tools are registered, and calls `etsy_auth_status`.
 
 ## Layout
 

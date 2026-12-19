@@ -156,7 +156,7 @@ export function createEtsySellerMcpServer(
     {
       title: "Complete Etsy OAuth",
       description:
-        "Finish the Etsy OAuth PKCE flow by validating state, exchanging the authorization code for tokens, verifying user_id/shop_id via GET /users/me, and atomically saving tokens to the mode-600 token file.",
+        "Finish the Etsy OAuth PKCE flow by validating state, exchanging the authorization code for tokens, verifying user_id/shop_id via GET /users/me, and atomically saving tokens to the mode-600 token file. Requires the OAuth state from the pending etsy_auth_start session (inside redirectUrl or as state); a missing, empty, or mismatched state is rejected.",
       inputSchema: {
         redirectUrl: z
           .string()
@@ -164,7 +164,7 @@ export function createEtsySellerMcpServer(
           .optional()
           .describe("Full pasted redirect URL (https://...?code=...&state=...)."),
         code: z.string().min(1).optional().describe("Authorization code from Etsy OAuth redirect."),
-        state: z.string().min(1).optional().describe("Optional state parameter to validate."),
+        state: z.string().min(1).optional().describe("State parameter to validate against the pending session. Required unless redirectUrl already includes a non-empty state."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     },

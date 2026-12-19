@@ -182,3 +182,138 @@ test("single-flight mutex rotates refresh token once under concurrent expired re
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("etsy_auth_complete rejects missing, empty, or mismatched OAuth state without exchanging tokens, and a valid retry still succeeds", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "etsy-state-"));
+  try {
+    const tokenFile = join(dir, "tokens.json");
+    let tokenCalls = 0;
+    let meCalls = 0;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === ETSY_TOKEN_ENDPOINT) {
+        tokenCalls += 1;
+        return new Response(
+          JSON.stringify({
+            access_token: "112233.access_tok_state",
+            refresh_token: "112233.refresh_tok_state",
+            token_type: "Bearer",
+            expires_in: 3600,
+            scope: "shops_r listings_r listings_w",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === ETSY_USERS_ME_ENDPOINT) {
+        meCalls += 1;
+        return new Response(JSON.stringify({ user_id: 112233, shop_id: 554433 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    };
+
+    const oauth = createOAuthManager(makeConfig(tokenFile), { fetchImpl: mockFetch });
+    const start = oauth.startAuth();
+
+    // Bare code with no state at all
+    await assert.rejects(() => oauth.completeAuth({ code: "auth_code_xyz" }), /state is missing or empty/i);
+    // Bare code with empty / whitespace-only state
+    await assert.rejects(
+      () => oauth.completeAuth({ code: "auth_code_xyz", state: "" }),
+      /state is missing or empty/i,
+    );
+    await assert.rejects(
+      () => oauth.completeAuth({ code: "auth_code_xyz", state: "   " }),
+      /state is missing or empty/i,
+    );
+    // Pasted redirect URL with no state parameter
+    await assert.rejects(
+      () => oauth.completeAuth({ redirectUrl: "https://example.com/etsy/callback?code=auth_code_xyz" }),
+      /state is missing or empty/i,
+    );
+    // Pasted redirect URL with an empty state parameter
+    await assert.rejects(
+      () => oauth.completeAuth({ redirectUrl: "https://example.com/etsy/callback?code=auth_code_xyz&state=" }),
+      /state is missing or empty/i,
+    );
+    // Empty state in the URL must not be replaced by a separately supplied state
+    await assert.rejects(
+      () =>
+        oauth.completeAuth({
+          redirectUrl: "https://example.com/etsy/callback?code=auth_code_xyz&state=",
+          state: start.state,
+        }),
+      /state is missing or empty/i,
+    );
+    // Mismatched state (bare code + state, and pasted URL)
+    await assert.rejects(
+      () => oauth.completeAuth({ code: "auth_code_xyz", state: "wrong_state" }),
+      /state mismatch/i,
+    );
+    await assert.rejects(
+      () =>
+        oauth.completeAuth({
+          redirectUrl: "https://example.com/etsy/callback?code=auth_code_xyz&state=wrong_state",
+        }),
+      /state mismatch/i,
+    );
+
+    assert.equal(tokenCalls, 0, "No token exchange may happen for rejected completions");
+    assert.equal(meCalls, 0, "No /users/me lookup may happen for rejected completions");
+    assert.equal(oauth.getStatus().hasTokens, false);
+
+    // Pending session survives: bare code + matching explicit state succeeds
+    const done = await oauth.completeAuth({ code: "auth_code_xyz", state: start.state });
+    assert.equal(done.ok, true);
+    assert.equal(tokenCalls, 1);
+    assert.equal(oauth.getStatus().hasTokens, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("etsy_auth_complete accepts a pasted redirect URL whose state matches the pending session", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "etsy-state-url-"));
+  try {
+    const tokenFile = join(dir, "tokens.json");
+    let tokenCalls = 0;
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === ETSY_TOKEN_ENDPOINT) {
+        tokenCalls += 1;
+        return new Response(
+          JSON.stringify({
+            access_token: "112233.access_tok_url",
+            refresh_token: "112233.refresh_tok_url",
+            token_type: "Bearer",
+            expires_in: 3600,
+            scope: "shops_r listings_r listings_w",
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (url === ETSY_USERS_ME_ENDPOINT) {
+        return new Response(JSON.stringify({ user_id: 112233, shop_id: 554433 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    };
+
+    const oauth = createOAuthManager(makeConfig(tokenFile), { fetchImpl: mockFetch });
+    const start = oauth.startAuth();
+    const done = await oauth.completeAuth({
+      redirectUrl: `https://example.com/etsy/callback?code=auth_code_xyz&state=${start.state}`,
+    });
+    assert.equal(done.ok, true);
+    assert.equal(tokenCalls, 1);
+    assert.equal(oauth.getStatus().hasTokens, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
